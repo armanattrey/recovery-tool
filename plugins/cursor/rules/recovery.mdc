@@ -1,0 +1,18 @@
+---
+description: Recovery safety net and rollback instructions for Cursor Composer & Chat
+globs: *
+alwaysApply: true
+---
+
+# Recovery Tool Safety Net
+
+Whenever working in this codebase with Cursor:
+
+1. **Pre-edit Snapshot:**
+   - Before executing multi-file edits, terminal build commands, or refactoring, run:
+     `recovery save "Pre-edit: <summary>"`
+2. **One-Click Rollback:**
+   - If the user asks to "undo", "go back", or "revert":
+     - Run `recovery restore 1` to step back 1 checkpoint.
+     - Run `recovery restore <N>` to step back multiple checkpoints.
+     - Run `recovery list` to inspect history.

@@ -1,0 +1,14 @@
+{
+  "name": "recovery-tool",
+  "displayName": "Recovery Tool for Claude Code",
+  "version": "1.0.0",
+  "description": "Safe recovery checkpoints & instant rollbacks for vibe-coding in Claude Code.",
+  "author": "Arman Sharma",
+  "commands": [
+    "commands/checkpoint.md",
+    "commands/rollback.md"
+  ],
+  "skills": [
+    "skills/recovery/SKILL.md"
+  ]
+}

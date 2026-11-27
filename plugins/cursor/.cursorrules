@@ -1,0 +1,7 @@
+# Recovery Safety Net for Cursor
+
+- Always execute `recovery save "Pre-edit: <action>"` before modifying files or executing terminal refactor commands.
+- If changes break the application or the user asks to go back/undo:
+  - 1 step back: `recovery restore 1`
+  - N steps back: `recovery restore <N>`
+  - View history: `recovery list`

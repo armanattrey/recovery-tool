@@ -1,0 +1,8 @@
+{
+  "hooks": [
+    {
+      "event": "SessionStart",
+      "command": "which recovery >/dev/null 2>&1 && recovery status || echo '[Recovery Tool] Ready for checkpoints.'"
+    }
+  ]
+}

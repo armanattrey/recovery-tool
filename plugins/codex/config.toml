@@ -1,0 +1,6 @@
+# OpenAI Codex CLI Configuration for Recovery Tool
+[skills.recovery]
+path = "skills/recovery/SKILL.md"
+
+[instructions]
+agents_file = "AGENTS.md"
