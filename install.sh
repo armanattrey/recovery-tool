@@ -108,15 +108,15 @@ import json
 import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-from core.config import DEFAULT_CONFIG
+from core.config import DEFAULT_CONFIG, validate_config, write_json
 path = Path(sys.argv[2])
 config = dict(DEFAULT_CONFIG)
 if path.exists():
-    config.update(json.loads(path.read_text()))
+    saved = json.loads(path.read_text())
+    validate_config(saved)
+    config.update(saved)
 config.update(mode=sys.argv[3], auto_before_edits=sys.argv[3] == "auto")
-temporary = path.with_suffix(".json.tmp")
-temporary.write_text(json.dumps(config, indent=2) + "\n")
-temporary.replace(path)
+write_json(path, validate_config(config))
 PYCONFIG
 
 # Helper for uppercase
@@ -129,45 +129,18 @@ MODE_UPPER=$(to_upper "$AUTO_MODE")
 echo ""
 echo "✓ Saved global recovery settings (${MODE_UPPER} mode) to ${GLOBAL_CONFIG_DIR}/config.json"
 
-# 4. Install Platform-Specific Plugins
-
-# (A) Google Gemini / Antigravity
-if [[ "$TARGET_AI" == "all" || "$TARGET_AI" == "gemini" ]]; then
-  GEMINI_PLUGIN_DIR="${HOME}/.gemini/config/plugins/recovery-tool"
-  mkdir -p "${GEMINI_PLUGIN_DIR}/skills/recovery" "${GEMINI_PLUGIN_DIR}/rules"
-  cp "${SCRIPT_DIR}/plugins/gemini/plugin.json" "${GEMINI_PLUGIN_DIR}/plugin.json"
-  cp "${SCRIPT_DIR}/plugins/gemini/rules/AGENTS.md" "${GEMINI_PLUGIN_DIR}/rules/AGENTS.md"
-  cp "${SCRIPT_DIR}/plugins/gemini/skills/recovery/SKILL.md" "${GEMINI_PLUGIN_DIR}/skills/recovery/SKILL.md"
-  cp "${SCRIPT_DIR}/plugins/gemini/hooks.json" "${GEMINI_PLUGIN_DIR}/hooks.json"
-  echo "✓ Registered plugin for Google Gemini / Antigravity: ${GEMINI_PLUGIN_DIR}"
-fi
-
-# (B) Anthropic Claude Code
-if [[ "$TARGET_AI" == "all" || "$TARGET_AI" == "claude" ]]; then
-  CLAUDE_PLUGIN_DIR="${HOME}/.claude/plugins/recovery-tool"
-  CLAUDE_COMMANDS_DIR="${HOME}/.claude/commands"
-  CLAUDE_SKILLS_DIR="${HOME}/.claude/skills/recovery"
-  mkdir -p "${CLAUDE_PLUGIN_DIR}/.claude-plugin" "${CLAUDE_COMMANDS_DIR}" "${CLAUDE_SKILLS_DIR}"
-  cp "${SCRIPT_DIR}/plugins/claude/.claude-plugin/plugin.json" "${CLAUDE_PLUGIN_DIR}/.claude-plugin/plugin.json"
-  cp "${SCRIPT_DIR}/plugins/claude/CLAUDE.md" "${CLAUDE_PLUGIN_DIR}/CLAUDE.md"
-  cp "${SCRIPT_DIR}/plugins/claude/commands/checkpoint.md" "${CLAUDE_COMMANDS_DIR}/checkpoint.md"
-  cp "${SCRIPT_DIR}/plugins/claude/commands/rollback.md" "${CLAUDE_COMMANDS_DIR}/rollback.md"
-  cp "${SCRIPT_DIR}/plugins/claude/skills/recovery/SKILL.md" "${CLAUDE_SKILLS_DIR}/SKILL.md"
-  echo "✓ Registered plugin for Anthropic Claude Code: ${CLAUDE_PLUGIN_DIR} (/checkpoint, /rollback)"
-fi
-
-# (C) OpenAI Codex / Codex CLI
-if [[ "$TARGET_AI" == "all" || "$TARGET_AI" == "codex" ]]; then
-  CODEX_DIR="${HOME}/.codex"
-  CODEX_SKILLS_DIR="${CODEX_DIR}/skills/recovery"
-  mkdir -p "${CODEX_SKILLS_DIR}"
-  # Preserve user instructions and replace only our managed section on reinstall.
-  python3 - "${SCRIPT_DIR}/plugins/codex/AGENTS.md" "${CODEX_DIR}/AGENTS.md" <<'PYAGENTS'
+# Preserve user instructions while updating only the Recovery Tool section.
+merge_instructions() {
+  python3 - "$1" "$2" <<'PYINSTRUCTIONS'
 import sys
 from pathlib import Path
+import tempfile
+import os
 source, destination = map(Path, sys.argv[1:])
 start = "<!-- recovery-tool:start -->"
 end = "<!-- recovery-tool:end -->"
+if destination.is_symlink():
+    raise SystemExit(f"Instruction file is a symbolic link: {destination}")
 existing = destination.read_text() if destination.exists() else ""
 block = start + "\n" + source.read_text().rstrip() + "\n" + end
 if start in existing or end in existing:
@@ -178,21 +151,83 @@ if start in existing or end in existing:
     updated = existing[:first] + block + existing[last:]
 else:
     updated = existing + ("\n\n" if existing else "") + block + "\n"
-temporary = destination.with_suffix(".md.tmp")
-temporary.write_text(updated)
-temporary.replace(destination)
-PYAGENTS
+with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=destination.parent, delete=False) as handle:
+    temporary = Path(handle.name)
+    handle.write(updated)
+try:
+    if destination.exists():
+        os.chmod(temporary, destination.stat().st_mode)
+    temporary.replace(destination)
+finally:
+    temporary.unlink(missing_ok=True)
+PYINSTRUCTIONS
+}
+
+# Generic slash-command names may already belong to another tool.
+install_command() {
+  if [[ -f "$2" ]] && ! cmp -s "$1" "$2"; then
+    local backup
+    backup=$(mktemp "${2}.backup.XXXXXX")
+    cp -p "$2" "$backup"
+    echo "Saved previous command to $backup"
+  fi
+  cp "$1" "$2"
+}
+
+# 4. Install Platform-Specific Plugins
+
+# (A) Google Gemini / Antigravity
+if [[ "$TARGET_AI" == "all" || "$TARGET_AI" == "gemini" ]]; then
+  GEMINI_PLUGIN_DIR="${HOME}/.gemini/extensions/recovery-tool"
+  mkdir -p "${GEMINI_PLUGIN_DIR}/skills/recovery" "${GEMINI_PLUGIN_DIR}/hooks"
+  cp "${SCRIPT_DIR}/plugins/gemini/gemini-extension.json" "${GEMINI_PLUGIN_DIR}/gemini-extension.json"
+  cp "${SCRIPT_DIR}/plugins/gemini/GEMINI.md" "${GEMINI_PLUGIN_DIR}/GEMINI.md"
+  cp "${SCRIPT_DIR}/plugins/gemini/skills/recovery/SKILL.md" "${GEMINI_PLUGIN_DIR}/skills/recovery/SKILL.md"
+  cp "${SCRIPT_DIR}/plugins/gemini/hooks/hooks.json" "${GEMINI_PLUGIN_DIR}/hooks/hooks.json"
+  mkdir -p "${HOME}/.gemini/config/skills/recovery" "${HOME}/.gemini/config/rules"
+  cp "${SCRIPT_DIR}/plugins/gemini/skills/recovery/SKILL.md" "${HOME}/.gemini/config/skills/recovery/SKILL.md"
+  { printf '%s\n' '---' 'trigger: always_on' '---' ''; cat "${SCRIPT_DIR}/plugins/gemini/GEMINI.md"; } > "${HOME}/.gemini/config/rules/recovery.md"
+  echo "✓ Installed Gemini CLI extension files: ${GEMINI_PLUGIN_DIR}"
+  echo "✓ Installed Antigravity skill and rules in ~/.gemini/config/"
+fi
+
+# (B) Anthropic Claude Code
+if [[ "$TARGET_AI" == "all" || "$TARGET_AI" == "claude" ]]; then
+  CLAUDE_PLUGIN_DIR="${HOME}/.claude/plugins/recovery-tool"
+  CLAUDE_COMMANDS_DIR="${HOME}/.claude/commands"
+  CLAUDE_SKILLS_DIR="${HOME}/.claude/skills/recovery"
+  mkdir -p "${CLAUDE_PLUGIN_DIR}/.claude-plugin" "${CLAUDE_COMMANDS_DIR}" "${CLAUDE_SKILLS_DIR}"
+  cp "${SCRIPT_DIR}/plugins/claude/.claude-plugin/plugin.json" "${CLAUDE_PLUGIN_DIR}/.claude-plugin/plugin.json"
+  cp "${SCRIPT_DIR}/plugins/claude/CLAUDE.md" "${CLAUDE_PLUGIN_DIR}/CLAUDE.md"
+  install_command "${SCRIPT_DIR}/plugins/claude/commands/checkpoint.md" "${CLAUDE_COMMANDS_DIR}/checkpoint.md"
+  install_command "${SCRIPT_DIR}/plugins/claude/commands/rollback.md" "${CLAUDE_COMMANDS_DIR}/rollback.md"
+  cp "${SCRIPT_DIR}/plugins/claude/skills/recovery/SKILL.md" "${CLAUDE_SKILLS_DIR}/SKILL.md"
+  mkdir -p "${CLAUDE_PLUGIN_DIR}/commands" "${CLAUDE_PLUGIN_DIR}/skills/recovery"
+  cp "${SCRIPT_DIR}"/plugins/claude/commands/*.md "${CLAUDE_PLUGIN_DIR}/commands/"
+  cp "${SCRIPT_DIR}/plugins/claude/skills/recovery/SKILL.md" "${CLAUDE_PLUGIN_DIR}/skills/recovery/SKILL.md"
+  merge_instructions "${SCRIPT_DIR}/plugins/claude/CLAUDE.md" "${HOME}/.claude/CLAUDE.md"
+  echo "✓ Installed commands, skill, and instructions for Anthropic Claude Code: ${CLAUDE_PLUGIN_DIR} (/checkpoint, /rollback)"
+fi
+
+# (C) OpenAI Codex / Codex CLI
+if [[ "$TARGET_AI" == "all" || "$TARGET_AI" == "codex" ]]; then
+  CODEX_DIR="${HOME}/.codex"
+  CODEX_SKILLS_DIR="${HOME}/.agents/skills/recovery"
+  mkdir -p "${CODEX_DIR}" "${CODEX_SKILLS_DIR}"
+  merge_instructions "${SCRIPT_DIR}/plugins/codex/AGENTS.md" "${CODEX_DIR}/AGENTS.md"
   cp "${SCRIPT_DIR}/plugins/codex/skills/recovery/SKILL.md" "${CODEX_SKILLS_DIR}/SKILL.md"
-  echo "✓ Registered plugin for OpenAI Codex / Codex CLI: ${CODEX_SKILLS_DIR}"
+  echo "✓ Installed skill and instructions for OpenAI Codex / Codex CLI: ${CODEX_SKILLS_DIR}"
 fi
 
 # (D) Cursor & Copilot Workspace Integration
 if [[ "$TARGET_AI" == "all" || "$TARGET_AI" == "cursor" ]]; then
-  if [ -d ".cursor" ] || [ -f "package.json" ] || [ -f ".git" ]; then
+  if [[ "$TARGET_AI" == "cursor" ]] || [ -d ".cursor" ] || [ -f "package.json" ] || [ -e ".git" ]; then
     mkdir -p .cursor/rules .github
-    cp "${SCRIPT_DIR}/plugins/cursor/rules/recovery.mdc" .cursor/rules/recovery.mdc 2>/dev/null || true
-    cp "${SCRIPT_DIR}/plugins/cursor/copilot-instructions.md" .github/copilot-instructions.md 2>/dev/null || true
+    cp "${SCRIPT_DIR}/plugins/cursor/rules/recovery.mdc" .cursor/rules/recovery.mdc
+    merge_instructions "${SCRIPT_DIR}/plugins/cursor/copilot-instructions.md" .github/copilot-instructions.md
     echo "✓ Linked Cursor rules and Copilot instructions in current workspace."
+  else
+    echo "Skipped Cursor/Copilot workspace files. Run --target cursor from the intended project."
   fi
 fi
 

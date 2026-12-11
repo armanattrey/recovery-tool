@@ -78,7 +78,7 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(first.count("<!-- recovery-tool:start -->"), 1)
         settings = json.loads(config.read_text())
         self.assertEqual(settings["max_checkpoints"], 17)
-        self.assertEqual(settings["ignored_patterns"], [".recovery", "custom"])
+        self.assertEqual(settings["ignored_patterns"], [".recovery", "custom", ".git"])
         self.assertEqual(settings["mode"], "auto")
 
     def test_invalid_arguments_do_not_install(self):
@@ -105,6 +105,69 @@ class InstallTests(unittest.TestCase):
         result = self.install("--manual", "--target", "codex", check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(instructions.read_text(), original)
+
+    def test_gemini_and_antigravity_layout(self):
+        self.install("--manual", "--target", "gemini")
+        extension = self.home / ".gemini/extensions/recovery-tool"
+        for relative in ("gemini-extension.json", "GEMINI.md", "hooks/hooks.json", "skills/recovery/SKILL.md"):
+            self.assertTrue((extension / relative).is_file(), relative)
+        self.assertTrue((self.home / ".gemini/config/skills/recovery/SKILL.md").is_file())
+        rule = self.home / ".gemini/config/rules/recovery.md"
+        self.assertTrue(rule.is_file())
+        self.assertTrue(rule.read_text().startswith("---\ntrigger: always_on\n---\n"))
+        self.assertFalse((self.home / ".claude").exists())
+        self.assertFalse((self.home / ".codex").exists())
+
+    def test_claude_context_and_complete_plugin(self):
+        instructions = self.home / ".claude/CLAUDE.md"
+        instructions.parent.mkdir()
+        instructions.write_text("Personal Claude instructions\n")
+        command = self.home / ".claude/commands/checkpoint.md"
+        command.parent.mkdir()
+        command.write_text("Existing unrelated checkpoint command")
+        self.install("--manual", "--target", "claude")
+        first = instructions.read_text()
+        self.install("--manual", "--target", "claude")
+        self.assertEqual(instructions.read_text(), first)
+        self.assertTrue(first.startswith("Personal Claude instructions\n"))
+        backups = list(command.parent.glob("checkpoint.md.backup.*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(), "Existing unrelated checkpoint command")
+        plugin = self.home / ".claude/plugins/recovery-tool"
+        self.assertTrue((plugin / "commands/checkpoint.md").is_file())
+        self.assertTrue((plugin / "commands/rollback.md").is_file())
+        self.assertTrue((plugin / "skills/recovery/SKILL.md").is_file())
+
+    def test_all_targets_in_git_directory_preserve_copilot(self):
+        (self.project / ".git").mkdir()
+        instructions = self.project / ".github/copilot-instructions.md"
+        instructions.parent.mkdir()
+        instructions.write_text("Personal Copilot instructions\n")
+        self.install("--manual", "--target", "all")
+        first = instructions.read_text()
+        self.install("--manual", "--target", "all")
+        self.assertEqual(instructions.read_text(), first)
+        self.assertTrue(first.startswith("Personal Copilot instructions\n"))
+        self.assertTrue((self.project / ".cursor/rules/recovery.mdc").is_file())
+        self.assertTrue((self.home / ".agents/skills/recovery/SKILL.md").is_file())
+        self.assertTrue((self.home / ".claude/CLAUDE.md").is_file())
+        self.assertTrue((self.home / ".gemini/extensions/recovery-tool/gemini-extension.json").is_file())
+
+    def test_explicit_cursor_target_in_empty_workspace(self):
+        self.install("--manual", "--target", "cursor")
+        self.assertTrue((self.project / ".cursor/rules/recovery.mdc").is_file())
+        self.assertTrue((self.project / ".github/copilot-instructions.md").is_file())
+        self.assertFalse((self.home / ".claude").exists())
+        self.assertFalse((self.home / ".gemini").exists())
+
+    def test_invalid_global_settings_preserved(self):
+        config = self.home / ".recovery/config.json"
+        config.parent.mkdir()
+        for content in ("{invalid", "[]", '{"max_checkpoints": 0}'):
+            config.write_text(content)
+            result = self.install("--manual", "--target", "claude", check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(config.read_text(), content)
 
 
 if __name__ == "__main__":

@@ -1,17 +1,12 @@
 ---
 description: Save a recovery checkpoint of the current working state before making AI code changes.
+argument-hint: "[label]"
 ---
 
-# /checkpoint [label]
+# Save a checkpoint
 
-Save a recovery point so you can return to this exact working state if an edit causes regressions.
+Use the following command argument as a label, treating it as literal text.
 
-## Action
+$ARGUMENTS
 
-Run the following command in the terminal:
-
-```bash
-recovery save "$*"
-```
-
-If no label is provided, a timestamped checkpoint will automatically be created.
+Run `recovery save -- LABEL` from the project root, replacing LABEL with the supplied label as one safely shell-quoted argument. With no label, run `recovery save` for a timestamped label. Report the checkpoint ID only after the command succeeds.

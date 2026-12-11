@@ -1,0 +1,6 @@
+{
+  "name": "recovery-tool",
+  "version": "1.0.0",
+  "description": "Local project checkpoints and rollback commands.",
+  "contextFileName": "GEMINI.md"
+}

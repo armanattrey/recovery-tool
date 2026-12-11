@@ -1,25 +1,9 @@
-# Recovery Tool Guidelines for OpenAI Codex / Codex CLI
+# Recovery Tool Guidelines for OpenAI Codex
 
-The **Recovery Tool** is active in this workspace.
+Before changing project files, run `recovery config` from the project root to read the effective mode. In auto mode, save one checkpoint before the first edit in a file-changing task with `recovery save "Pre-edit: <summary>"`. In manual mode, save when the user asks. If a required save fails, report the error and stop before editing.
 
-## Codex Instructions
+Automatic checkpointing depends on the assistant following these instructions. Periodic settings have no background scheduler in this repository.
 
-1. **Auto-Checkpointing:**
-   - When asked to perform multi-file modifications, complex refactoring, or package installations, safeguard the current working directory first:
-     ```bash
-     recovery save "Pre-edit: <action description>"
-     ```
-2. **Rollback Requests:**
-   - If the user instructs you to "roll back", "undo", "go back 1 step", or "revert":
-     ```bash
-     recovery restore 1
-     ```
-   - If the user specifies multiple steps (e.g. "go back 3 steps"):
-     ```bash
-     recovery restore 3
-     ```
-3. **List Checkpoints:**
-   - To inspect available recovery points:
-     ```bash
-     recovery list
-     ```
+When the user asks to undo, go back, revert, or roll back, run `recovery restore 1`, or `recovery restore N` for the requested positive number of steps. Use `recovery list` to inspect checkpoint IDs and `recovery restore ID` to select an exact checkpoint.
+
+Report the actual command result. A successful restore creates a safety backup of tracked files. Ignored files are outside checkpoint coverage. Verify the restored project before describing it as working.

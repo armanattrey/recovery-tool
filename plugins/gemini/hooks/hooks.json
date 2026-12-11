@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "recovery-status",
+            "command": "recovery status >&2 && printf '{}\\n'",
+            "timeout": 10000
+          }
+        ]
+      }
+    ]
+  }
+}

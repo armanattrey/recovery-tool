@@ -1,21 +1,16 @@
 ---
 description: Roll back the project 1 or N steps to a previous working recovery checkpoint.
+argument-hint: "[steps]"
 ---
 
-# /rollback [steps]
+# Roll back checkpoints
 
-Roll back to a prior checkpoint in one clear action.
+Requested number of steps follows.
 
-## Action
+$ARGUMENTS
 
-Run the following command in the terminal:
+Use 1 when the argument is empty. Otherwise require one positive integer, then run `recovery restore N` from the project root with that number. If the argument is invalid, explain the supported form before running a restore.
 
-```bash
-STEPS="${1:-1}"
-recovery restore "$STEPS"
-```
+Report the actual result and the restored checkpoint ID. A successful restore creates a safety backup of tracked files. Ignored files are outside checkpoint coverage.
 
-Examples:
-- `/rollback` &rarr; Reverts back 1 step (to immediate prior checkpoint).
-- `/rollback 2` &rarr; Reverts back 2 steps.
-- `/rollback 3` &rarr; Reverts back 3 steps.
+Examples include `/rollback`, `/rollback 2`, and `/rollback 3`.

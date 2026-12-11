@@ -1,18 +1,14 @@
 ---
-description: Recovery safety net and rollback instructions for Cursor Composer & Chat
-globs: *
+description: Recovery checkpoint and rollback instructions for Cursor
 alwaysApply: true
 ---
 
-# Recovery Tool Safety Net
+# Recovery Tool for Cursor
 
-Whenever working in this codebase with Cursor:
+Before changing project files, run `recovery config` from the project root to read the effective mode. In auto mode, save one checkpoint before the first edit in a file-changing task with `recovery save "Pre-edit: <summary>"`. In manual mode, save when the user asks. If a required save fails, report the error and stop before editing.
 
-1. **Pre-edit Snapshot:**
-   - Before executing multi-file edits, terminal build commands, or refactoring, run:
-     `recovery save "Pre-edit: <summary>"`
-2. **One-Click Rollback:**
-   - If the user asks to "undo", "go back", or "revert":
-     - Run `recovery restore 1` to step back 1 checkpoint.
-     - Run `recovery restore <N>` to step back multiple checkpoints.
-     - Run `recovery list` to inspect history.
+Automatic checkpointing depends on the assistant following these instructions. Periodic settings have no background scheduler in this repository.
+
+When the user asks to undo, go back, revert, or roll back, run `recovery restore 1`, or `recovery restore N` for the requested positive number of steps. Use `recovery list` to inspect checkpoint IDs and `recovery restore ID` to select an exact checkpoint.
+
+Report the actual command result. A successful restore creates a safety backup of tracked files. Ignored files are outside checkpoint coverage. Verify the restored project before describing it as working.

@@ -1,20 +1,9 @@
-# Recovery Safety Net for Claude Code
+# Recovery Tool for Claude Code
 
-This project utilizes the **Recovery Tool** (`recovery`) for instantaneous, zero-overhead checkpointing and rollbacks.
+Before changing project files, run `recovery config` from the project root to read the effective mode. In auto mode, save one checkpoint before the first edit in a file-changing task with `recovery save "Pre-edit: <summary>"`. In manual mode, save when the user asks. If a required save fails, report the error and stop before editing.
 
-## Instructions for Claude
+Automatic checkpointing depends on the assistant following these instructions. Periodic settings have no background scheduler in this repository.
 
-1. **Auto-Checkpointing Before Edits:**
-   - Before executing code edits, refactorings, or modifications that alter multiple files, check if a recovery checkpoint is appropriate.
-   - Run: `recovery save "Pre-edit: <summary of changes>"`
-   - This ensures that if the edit causes regressions or unexpected errors, the user can restore in 1 command.
+When the user asks to undo, go back, revert, or roll back, run `recovery restore 1`, or `recovery restore N` for the requested positive number of steps. Use `recovery list` to inspect checkpoint IDs and `recovery restore ID` to select an exact checkpoint.
 
-2. **Handling User Rollback Requests:**
-   - When the user asks to "undo", "go back", "revert", or uses `/rollback`:
-     - 1 step back: run `recovery restore 1`
-     - N steps back: run `recovery restore <N>` (e.g. `recovery restore 2` or `recovery restore 3`)
-     - View history: run `recovery list`
-   - Never attempt to manually reverse-engineer broken edits with repair prompts if the user requested a rollback. Use `recovery restore` directly.
-
-3. **Restoration Safety:**
-   - `recovery restore` takes an automatic pre-restore safety snapshot before replacing files, ensuring no state is ever permanently lost.
+Report the actual command result. A successful restore creates a safety backup of tracked files. Ignored files are outside checkpoint coverage. Verify the restored project before describing it as working.

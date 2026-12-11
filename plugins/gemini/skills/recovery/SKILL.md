@@ -1,41 +1,24 @@
 ---
 name: recovery
-description: Safe recovery checkpoints, step-by-step rollbacks, and version safety net for AI-assisted coding and vibe-coding. Use to save working baselines, roll back 1 or N steps when edits break, and manage project snapshots.
+description: Save project checkpoints before edits and restore earlier checkpoints when the user requests rollback, undo, or recovery.
 ---
 
-# Recovery Tool Skill
+# Recovery Tool for Gemini CLI
 
-Use this skill when you need to safeguard working code before an AI modification or restore a known-good baseline when an edit causes a regression.
+Before changing project files, run `recovery config` from the project root to read the effective mode. In auto mode, save one checkpoint before the first edit in a file-changing task with `recovery save "Pre-edit: <summary>"`. In manual mode, save when the user asks. If a required save fails, report the error and stop before editing.
 
-## CLI Command Quick Reference
+Automatic checkpointing depends on the assistant following these instructions. Periodic settings have no background scheduler in this repository.
 
-```bash
-# Save a checkpoint before an edit or experiment
-recovery save "Working baseline before refactoring authentication"
+## Commands
 
-# List recent checkpoints (newest first, showing step offsets like [HEAD], [HEAD~1])
-recovery list
+- `recovery save [label]` saves a checkpoint.
+- `recovery list` lists checkpoints and their IDs.
+- `recovery restore 1` restores the most recent checkpoint.
+- `recovery restore N` restores the requested positive number of steps.
+- `recovery restore ID` restores an exact checkpoint.
+- `recovery status` displays the effective tracking settings.
+- `recovery config --mode auto` or `recovery config --mode manual` updates the project's mode.
 
-# Roll back 1 step (to the immediate prior checkpoint)
-recovery restore 1
-# or
-recovery rollback 1
+When the user asks to undo, go back, revert, or roll back, run `recovery restore 1`, or `recovery restore N` for the requested positive number of steps. Use `recovery list` to inspect checkpoint IDs and `recovery restore ID` to select an exact checkpoint.
 
-# Roll back N steps (e.g. 3 steps back)
-recovery restore 3
-
-# Restore a specific checkpoint by ID
-recovery restore cp_20261127_154000_123
-
-# Check status, active tracking mode, and total snapshots
-recovery status
-
-# Configure mode (auto vs manual) or periodic interval
-recovery config --mode auto --periodic true --interval 300
-```
-
-## How It Works
-
-- **Storage:** Checkpoints are stored in `.recovery/snapshots/<id>/` with metadata in `.recovery/history.json`.
-- **Ignored Files:** Automatically skips `.git`, `node_modules`, `venv`, `dist`, `.env`, and other build artifacts.
-- **Double Safety Net:** Restoring automatically captures a safety snapshot of the active state before writing files, so you can never accidentally lose uncheckpointed work.
+Report the actual command result. A successful restore creates a safety backup of tracked files. Ignored files are outside checkpoint coverage. Verify the restored project before describing it as working.
