@@ -17,53 +17,47 @@ This repository includes native plugin integrations and configuration files tail
 
 ## Installation
 
-### Automatic Cross-Agent Installer
+### Installer
 
-Run the installer script from the root of this repository:
-
-```bash
-./install.sh
-```
-
-The script interactively asks:
-1. **Operating Mode:**
-   - **Automatic:** Takes a recovery checkpoint before AI tool executions and file modifications.
-   - **Manual:** Only saves checkpoints when explicitly requested.
-2. **Periodic Snapshots:**
-   - Choose whether to enable automated background checkpoints at regular intervals (e.g., every 5 minutes).
-3. **Target Platforms:**
-   - Choose which AI assistant plugins to register on your system.
-
-To install non-interactively in automatic mode:
+Python 3 and Bash are required. For a Claude-only installation, run from this repository.
 
 ```bash
-./install.sh --auto
+./install.sh --manual --target claude
 ```
 
----
+Start a new Claude Code session to load `/checkpoint`, `/rollback`, and the recovery skill.
 
-## Agent Instructions for Automated Installation
+The installer places the CLI and Python modules in `~/.local/share/recovery-tool/` and a launcher in `~/.local/bin/recovery`. Add `~/.local/bin` to your shell's `PATH` if needed. The installed CLI works independently of the source checkout.
 
-When an AI assistant is asked to install this repository, it should follow the instructions below corresponding to its runtime environment:
+Use `--target gemini`, `--target codex`, `--target cursor`, or `--target all` to choose integrations. With no arguments in a terminal, `./install.sh` prompts for mode and target. Non-interactive invocation defaults to all integrations and auto mode.
 
-### For Google Gemini & Antigravity
-1. Copy `bin/recovery` to a directory in `PATH` (e.g. `~/.local/bin/recovery`).
-2. Copy `plugins/gemini/` contents to `~/.gemini/config/plugins/recovery-tool/`.
-3. The plugin will register the `recovery` skill, rules in `rules/AGENTS.md`, and `hooks.json`.
+```bash
+./install.sh --auto --target codex
+```
 
-### For Anthropic Claude Code
-1. Ensure `recovery` is available in the shell `PATH`.
-2. Copy `plugins/claude/.claude-plugin/` and `plugins/claude/CLAUDE.md` to `~/.claude/plugins/recovery-tool/` (or current workspace).
-3. Copy `plugins/claude/commands/*.md` to `~/.claude/commands/` for `/checkpoint` and `/rollback` slash command support.
+Codex installation preserves existing `~/.codex/AGENTS.md` instructions and maintains a marked Recovery Tool section. Cursor integration writes rules and Copilot instructions in the current workspace when the installer detects a supported workspace.
 
-### For OpenAI Codex
-1. Ensure `recovery` is executable in `PATH`.
-2. Add the skill definition in `plugins/codex/skills/recovery/SKILL.md` to `~/.codex/skills/recovery/`.
-3. Include the guidelines from `plugins/codex/AGENTS.md` in the workspace or system prompt.
+Global settings are saved in `~/.recovery/config.json`. Project settings in `.recovery/config.json` take precedence. Reinstallation updates the selected mode and preserves other global settings.
 
-### For Cursor & Copilot
-1. Copy `plugins/cursor/rules/recovery.mdc` to `.cursor/rules/recovery.mdc` in the target project.
-2. Copy `plugins/cursor/copilot-instructions.md` to `.github/copilot-instructions.md`.
+### Checkpoint modes
+
+Manual checkpoints run through `recovery save` or an assistant's checkpoint command. Auto mode records the preference for agent-guided checkpoints. Actual automatic execution depends on the assistant loading and following its instructions or supporting the supplied hooks. Verify this in your assistant before relying on it.
+
+Periodic settings are stored by the CLI, but this repository has no background scheduler. The installer therefore offers mode and target selection only.
+
+### Claude installation locations
+
+- Commands go in `~/.claude/commands/`.
+- The recovery skill goes in `~/.claude/skills/recovery/`.
+- Plugin metadata and instructions go in `~/.claude/plugins/recovery-tool/`.
+
+The installer copies these files. Plugin registration and instruction loading depend on the host assistant. The directly installed commands and skill are available after starting a new session.
+
+### Reviewing installation
+
+Review `install.sh` and `core/` before installation. The installer writes local configuration and integration files for the selected targets. The snapshot engine copies local files, and restore replaces workspace files after taking a safety snapshot. `.env` is excluded by the default ignore list. Existing custom ignore lists take precedence.
+
+Security-scanner findings should be reviewed against their exact rule and file location. A successful scratch-folder test covers that save/restore case only.
 
 ---
 

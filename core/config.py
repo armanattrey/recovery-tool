@@ -39,17 +39,18 @@ def get_config_path(root_dir=None):
     return get_recovery_dir(root_dir) / "config.json"
 
 def load_config(root_dir=None):
-    config_file = get_config_path(root_dir)
-    if config_file.exists():
-        try:
-            with open(config_file, "r", encoding="utf-8") as f:
-                saved = json.load(f)
-                config = dict(DEFAULT_CONFIG)
-                config.update(saved)
-                return config
-        except Exception:
-            pass
-    return dict(DEFAULT_CONFIG)
+    config = dict(DEFAULT_CONFIG)
+    paths = [Path.home() / ".recovery" / "config.json", get_config_path(root_dir)]
+    for config_file in paths:
+        if config_file.exists():
+            try:
+                with open(config_file, "r", encoding="utf-8") as f:
+                    saved = json.load(f)
+                if isinstance(saved, dict):
+                    config.update(saved)
+            except (OSError, ValueError):
+                pass
+    return config
 
 def save_config(config, root_dir=None):
     config_file = get_config_path(root_dir)
