@@ -5,5 +5,7 @@
   "description": "Safe recovery checkpoints & instant rollbacks for vibe-coding in Claude Code.",
   "author": {
     "name": "Arman Sharma"
-  }
+  },
+  "license": "MIT",
+  "icon": ".claude-plugin/icon.png"
 }
