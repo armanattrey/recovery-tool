@@ -53,19 +53,47 @@ class CliTests(unittest.TestCase):
         self.assertIn("Cannot read recovery configuration", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
-    def test_unimplemented_periodic_scheduling_is_rejected(self):
-        result = self.run_cli("config", "--periodic", "true")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Periodic scheduling is unavailable", result.stderr)
-        self.assertFalse((self.project / ".recovery/config.json").exists())
+    def test_periodic_watcher_uses_interval_and_stops_cleanly(self):
+        directory = self.project / ".recovery"
+        directory.mkdir()
+        (directory / "config.json").write_text(json.dumps({"periodic_enabled": True, "periodic_interval_seconds": 30}))
+        process = subprocess.Popen(
+            [sys.executable, str(REPOSITORY / "bin/recovery"), "watch", "--interval", "30"],
+            cwd=self.project, env=self.environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        self.addCleanup(lambda: process.poll() is None and process.terminate())
+        self.assertIn("Periodic snapshots every 30s", process.stdout.readline())
+        process.terminate()
+        process.wait(timeout=5)
+        process.stdout.close()
+        process.stderr.close()
+        self.assertEqual(process.returncode, -15)
 
-    def test_legacy_periodic_flag_is_reported_as_unavailable(self):
+    def test_watcher_requires_enabled_periodic_setting(self):
+        result = self.run_cli("watch")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Enable periodic snapshots", result.stderr)
+
+    def test_periodic_config_can_be_enabled_and_disabled(self):
+        enabled = self.run_cli("config", "--periodic", "true", "--interval", "30")
+        self.assertEqual(enabled.returncode, 0, enabled.stderr)
+        settings = json.loads((self.project / ".recovery/config.json").read_text())
+        self.assertTrue(settings["periodic_enabled"])
+        self.assertEqual(settings["periodic_interval_seconds"], 30)
+        status = self.run_cli("status")
+        self.assertIn("Periodic scheduling: enabled", status.stdout)
+        disabled = self.run_cli("config", "--periodic", "false")
+        self.assertEqual(disabled.returncode, 0, disabled.stderr)
+        settings = json.loads((self.project / ".recovery/config.json").read_text())
+        self.assertFalse(settings["periodic_enabled"])
+
+    def test_legacy_periodic_flag_is_reported_as_enabled(self):
         directory = self.project / ".recovery"
         directory.mkdir()
         (directory / "config.json").write_text(json.dumps({"periodic_enabled": True}))
         result = self.run_cli("status")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Periodic scheduling: unavailable", result.stdout)
+        self.assertIn("Periodic scheduling: enabled", result.stdout)
         result = self.run_cli("config", "--periodic", "false")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(json.loads((directory / "config.json").read_text())["periodic_enabled"])

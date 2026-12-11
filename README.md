@@ -45,7 +45,7 @@ The Gemini target installs a Gemini CLI extension and Antigravity skill and alwa
 
 Manual checkpoints run through `recovery save` or an assistant's checkpoint command. Auto mode records the preference for agent-guided checkpoints. Actual automatic execution depends on the assistant loading and following its instructions or supporting the supplied hooks. Verify this in your assistant before relying on it.
 
-Periodic settings are stored by the CLI, but this repository has no background scheduler. The installer therefore offers mode and target selection only.
+Enable timed checkpoints with `recovery config --periodic true --interval 300`, then run `recovery watch` from the project directory. The watcher saves every configured interval until stopped with Ctrl-C. It runs in the foreground and does not install an OS background service.
 
 ### Claude installation locations
 
@@ -85,11 +85,15 @@ recovery status
 
 # Update configuration
 recovery config --mode manual
+
+# Enable five-minute snapshots, then start the watcher
+recovery config --periodic true --interval 300
+recovery watch
 ```
 
 ---
 
 ## Safety Features
 
-- **Double Safety Net:** Restoring automatically captures a pre-restore backup of the current workspace before files are overwritten.
-- **Ignored Directories:** Automatically filters out `.git`, `node_modules`, `venv`, `dist`, and temporary cache files.
+- **Restore backup:** A restore records a safety snapshot before replacing tracked files. Ignored files are outside checkpoint coverage.
+- **Ignored files:** `.git`, `.recovery`, `.env`, dependency folders, build outputs, and other configured patterns are excluded from snapshots.

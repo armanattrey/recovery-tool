@@ -1,5 +1,6 @@
 import sys
 import argparse
+import time
 from core.engine import (
     save_checkpoint,
     list_checkpoints,
@@ -37,18 +38,20 @@ def _main():
     p_list = subparsers.add_parser("list", help="List recent recovery checkpoints")
     p_list.add_argument("-n", "--limit", type=int, default=10, help="Number of checkpoints to display")
 
+    # periodic watcher
+    p_watch = subparsers.add_parser("watch", help="Save periodic checkpoints while this process runs")
+    p_watch.add_argument("--interval", type=int, help="Snapshot interval in seconds")
+
     # status
     p_status = subparsers.add_parser("status", help="Show recovery tool status and active tracking mode")
 
     # config
     p_config = subparsers.add_parser("config", help="View or update recovery configuration")
     p_config.add_argument("--mode", choices=["auto", "manual"], help="Set tracking mode (auto / manual)")
-    p_config.add_argument("--periodic", choices=["true", "false"], help="Clear legacy periodic preference (scheduling is unavailable)")
+    p_config.add_argument("--periodic", choices=["true", "false"], help="Enable or disable periodic checkpoints")
     p_config.add_argument("--interval", type=int, help="Periodic interval in seconds")
 
     args = parser.parse_args()
-    if args.command == "config" and args.periodic == "true":
-        parser.error("Periodic scheduling is unavailable. Use an external scheduler for timed saves.")
 
     if not args.command or args.command == "status":
         config = load_config()
@@ -57,7 +60,8 @@ def _main():
         print("------------------------")
         print(f"Tracking Mode:        {config.get('mode', 'auto').upper()}")
         print(f"Agent checkpoint preference: {config['auto_before_edits']} (requires assistant integration)")
-        print("Periodic scheduling: unavailable")
+        state = "enabled" if config["periodic_enabled"] else "disabled"
+        print(f"Periodic scheduling: {state}")
         print(f"Total Checkpoints:    {len(list_checkpoints(limit=None))}")
         if history:
             latest = history[0]
@@ -117,6 +121,19 @@ def _main():
         print("💡 Tip: Run 'recovery restore 1' to go back 1 step, or 'recovery restore <ID>'.\n")
         return 0
 
+    if args.command == "watch":
+        config = load_config()
+        if not config["periodic_enabled"] and args.interval is None:
+            parser.error("Enable periodic snapshots with 'recovery config --periodic true' or pass --interval.")
+        interval = args.interval or config["periodic_interval_seconds"]
+        if interval < 30:
+            parser.error("Snapshot interval must be at least 30 seconds.")
+        print(f"Periodic snapshots every {interval}s. Press Ctrl-C to stop.", flush=True)
+        while True:
+            time.sleep(interval)
+            checkpoint = save_checkpoint(label="Periodic checkpoint", mode="auto", source="periodic")
+            print(f"✓ Periodic checkpoint saved: {checkpoint['id']}", flush=True)
+
     if args.command == "config":
         config = load_config()
         changed = False
@@ -124,18 +141,21 @@ def _main():
             config["mode"] = args.mode
             config["auto_before_edits"] = (args.mode == "auto")
             changed = True
-        if args.periodic:
+        if args.periodic is not None:
             config["periodic_enabled"] = (args.periodic == "true")
             changed = True
         if args.interval is not None:
-            config["periodic_interval_seconds"] = max(30, args.interval)
+            if args.interval < 30:
+                parser.error("Snapshot interval must be at least 30 seconds.")
+            config["periodic_interval_seconds"] = args.interval
             changed = True
         if changed:
             save_config(config)
             print("✓ Recovery configuration updated.")
         print(f"Mode: {config.get('mode')}")
         print(f"Agent checkpoint preference: {config['auto_before_edits']} (requires assistant integration)")
-        print("Periodic scheduling: unavailable")
+        print(f"Periodic enabled: {config['periodic_enabled']}")
+        print("Run recovery watch in a project terminal to start periodic snapshots.")
         print(f"Periodic interval: {config.get('periodic_interval_seconds')}s")
         return 0
 

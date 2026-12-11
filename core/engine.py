@@ -290,7 +290,7 @@ def run_init_wizard(root_dir=None, interactive=True):
         config["mode"] = "auto"
         config["auto_before_edits"] = True
         
-    print("Automatic saves depend on assistant integration. Periodic scheduling is unavailable.")
+    print("Periodic snapshots run with recovery watch while its process remains active.")
 
     save_config(config, root_path)
     
