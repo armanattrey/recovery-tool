@@ -9,7 +9,7 @@ from core.engine import (
 )
 from core.config import load_config, save_config
 
-def main():
+def _main():
     parser = argparse.ArgumentParser(
         prog="recovery",
         description="🛡️  Recovery Tool - Zero-friction checkpoints & rollbacks for AI vibe-coding"
@@ -43,10 +43,12 @@ def main():
     # config
     p_config = subparsers.add_parser("config", help="View or update recovery configuration")
     p_config.add_argument("--mode", choices=["auto", "manual"], help="Set tracking mode (auto / manual)")
-    p_config.add_argument("--periodic", choices=["true", "false"], help="Enable/disable periodic snapshots")
+    p_config.add_argument("--periodic", choices=["true", "false"], help="Clear legacy periodic preference (scheduling is unavailable)")
     p_config.add_argument("--interval", type=int, help="Periodic interval in seconds")
 
     args = parser.parse_args()
+    if args.command == "config" and args.periodic == "true":
+        parser.error("Periodic scheduling is unavailable. Use an external scheduler for timed saves.")
 
     if not args.command or args.command == "status":
         config = load_config()
@@ -54,9 +56,9 @@ def main():
         print("\n🛡️  Recovery Tool Status")
         print("------------------------")
         print(f"Tracking Mode:        {config.get('mode', 'auto').upper()}")
-        print(f"Auto-save on edit:    {config.get('auto_before_edits', True)}")
-        print(f"Periodic Snapshots:   {config.get('periodic_enabled', False)} (Every {config.get('periodic_interval_seconds', 300)}s)")
-        print(f"Total Checkpoints:    {len(list_checkpoints(limit=100))}")
+        print(f"Agent checkpoint preference: {config['auto_before_edits']} (requires assistant integration)")
+        print("Periodic scheduling: unavailable")
+        print(f"Total Checkpoints:    {len(list_checkpoints(limit=None))}")
         if history:
             latest = history[0]
             print(f"Latest Checkpoint:    {latest['label']} ({format_relative_time(latest['timestamp'])})")
@@ -90,7 +92,7 @@ def main():
             restored = restore_checkpoint(target)
             print(f"🎉 Successfully restored project to: \"{restored['label']}\"")
             print(f"   Checkpoint ID: {restored['id']} ({format_relative_time(restored['timestamp'])})")
-            print("   (A safety backup of your pre-restore state was automatically saved.)")
+            print(f"   Safety backup ID: {restored['safety_backup_id']}")
             return 0
         except Exception as e:
             print(f"❌ Restore failed: {e}", file=sys.stderr)
@@ -106,7 +108,7 @@ def main():
         print(f"{'STEP':<10} {'TIME':<14} {'MODE':<8} {'LABEL':<35} {'ID'}")
         print("--------------------------------------------------------------------------------------")
         for i, cp in enumerate(cps):
-            step_tag = "[HEAD]" if i == 0 else f"[HEAD~{i}]"
+            step_tag = f"[HEAD~{i + 1}]"
             rel_time = format_relative_time(cp['timestamp'])
             mode_tag = cp.get('mode', 'manual')[:6].upper()
             label = (cp['label'][:32] + "...") if len(cp['label']) > 35 else cp['label']
@@ -125,17 +127,25 @@ def main():
         if args.periodic:
             config["periodic_enabled"] = (args.periodic == "true")
             changed = True
-        if args.interval:
+        if args.interval is not None:
             config["periodic_interval_seconds"] = max(30, args.interval)
             changed = True
         if changed:
             save_config(config)
             print("✓ Recovery configuration updated.")
         print(f"Mode: {config.get('mode')}")
-        print(f"Auto-save on edit: {config.get('auto_before_edits')}")
-        print(f"Periodic enabled: {config.get('periodic_enabled')}")
+        print(f"Agent checkpoint preference: {config['auto_before_edits']} (requires assistant integration)")
+        print("Periodic scheduling: unavailable")
         print(f"Periodic interval: {config.get('periodic_interval_seconds')}s")
         return 0
+
+def main():
+    try:
+        return _main()
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f"Recovery failed: {error}", file=sys.stderr)
+        return 1
+
 
 if __name__ == "__main__":
     sys.exit(main() or 0)

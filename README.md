@@ -37,7 +37,9 @@ Use `--target gemini`, `--target codex`, `--target cursor`, or `--target all` to
 
 Codex installation preserves existing `~/.codex/AGENTS.md` instructions and maintains a marked Recovery Tool section. Cursor integration writes rules and Copilot instructions in the current workspace when the installer detects a supported workspace.
 
-Global settings are saved in `~/.recovery/config.json`. Project settings in `.recovery/config.json` take precedence. Reinstallation updates the selected mode and preserves other global settings.
+Global settings are saved in `~/.recovery/config.json`. Project settings in `.recovery/config.json` take precedence. Reinstallation updates the selected mode and preserves other global settings. Recovery metadata is excluded from snapshots even when a custom ignore list omits it.
+
+The Gemini target installs a Gemini CLI extension and Antigravity skill and always-on rule. It does not enable background snapshots.
 
 ### Checkpoint modes
 

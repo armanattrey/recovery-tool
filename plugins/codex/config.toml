@@ -1,6 +1,4 @@
-# OpenAI Codex CLI Configuration for Recovery Tool
-[skills.recovery]
-path = "skills/recovery/SKILL.md"
-
-[instructions]
-agents_file = "AGENTS.md"
+# Recovery Tool uses Codex's automatic skill and AGENTS.md discovery.
+# Install the skill at ~/.agents/skills/recovery/SKILL.md and merge the
+# supplied AGENTS.md instructions into ~/.codex/AGENTS.md.
+# No config.toml settings are required.
