@@ -125,14 +125,18 @@ def _main():
         config = load_config()
         if not config["periodic_enabled"] and args.interval is None:
             parser.error("Enable periodic snapshots with 'recovery config --periodic true' or pass --interval.")
-        interval = args.interval or config["periodic_interval_seconds"]
+        interval = args.interval if args.interval is not None else config["periodic_interval_seconds"]
         if interval < 30:
             parser.error("Snapshot interval must be at least 30 seconds.")
         print(f"Periodic snapshots every {interval}s. Press Ctrl-C to stop.", flush=True)
-        while True:
-            time.sleep(interval)
-            checkpoint = save_checkpoint(label="Periodic checkpoint", mode="auto", source="periodic")
-            print(f"✓ Periodic checkpoint saved: {checkpoint['id']}", flush=True)
+        try:
+            while True:
+                time.sleep(interval)
+                checkpoint = save_checkpoint(label="Periodic checkpoint", mode="auto", source="periodic")
+                print(f"✓ Periodic checkpoint saved: {checkpoint['id']}", flush=True)
+        except KeyboardInterrupt:
+            print("Periodic snapshots stopped.", flush=True)
+            return 0
 
     if args.command == "config":
         config = load_config()
