@@ -21,37 +21,32 @@ echo "  Zero-friction checkpoints & rollbacks for AI vibe-coding"
 echo "=================================================================="
 echo ""
 
-# Ensure ~/.local/bin exists
-mkdir -p "${BIN_DEST}"
-mkdir -p "${GLOBAL_CONFIG_DIR}"
-
-# 1. Install CLI executable
-cp "${SCRIPT_DIR}/bin/recovery" "${BIN_DEST}/recovery"
-chmod +x "${BIN_DEST}/recovery"
-
-# Ensure ~/.local/bin is in PATH for this session if needed
-if [[ ":$PATH:" != *":${BIN_DEST}:"* ]]; then
-  export PATH="${BIN_DEST}:${PATH}"
-  echo "ℹ️  Added ${BIN_DEST} to PATH for this installation session."
-fi
-
-# Detect non-interactive mode flags
+# Parse arguments before changing any files.
 AUTO_MODE="auto"
-PERIODIC_ENABLED=false
-PERIODIC_INTERVAL=300
 TARGET_AI="all"
-
-if [[ "$1" == "--auto" || "$2" == "--auto" ]]; then
-  INTERACTIVE=false
-  AUTO_MODE="auto"
-elif [[ "$1" == "--manual" || "$2" == "--manual" ]]; then
-  INTERACTIVE=false
-  AUTO_MODE="manual"
-elif [[ -t 0 ]]; then
+INTERACTIVE=false
+if [[ $# -eq 0 && -t 0 ]]; then
   INTERACTIVE=true
-else
-  INTERACTIVE=false
 fi
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --auto) AUTO_MODE="auto"; shift ;;
+    --manual) AUTO_MODE="manual"; shift ;;
+    --target)
+      case "${2:-}" in
+        all|gemini|claude|codex|cursor) TARGET_AI="$2" ;;
+        *) echo "Invalid target. Choose all, gemini, claude, codex, or cursor." >&2; exit 1 ;;
+      esac
+      shift 2
+      ;;
+    --help|-h)
+      echo "Usage: ./install.sh [--auto|--manual] [--target all|gemini|claude|codex|cursor]"
+      exit 0
+      ;;
+    *) echo "Unknown option: $1" >&2; exit 1 ;;
+  esac
+done
+command -v python3 >/dev/null || { echo "Python 3 is required." >&2; exit 1; }
 
 # 2. Interactive Setup Configuration
 if [ "$INTERACTIVE" = true ]; then
@@ -59,8 +54,8 @@ if [ "$INTERACTIVE" = true ]; then
   echo "Step 1: Choose Operating Mode"
   echo "------------------------------------------------------------------"
   echo "How would you like Recovery Tool to manage checkpoints?"
-  echo "  [1] Automatic (Recommended): Takes auto-checkpoints before AI"
-  echo "      edits and prompts so you can roll back 1 or N steps anytime."
+  echo "  [1] Automatic: Requests agent-guided checkpoints before AI"
+  echo "      edits when the assistant follows the installed instructions."
   echo "  [2] Manual: Only takes checkpoints when you explicitly run"
   echo "      'recovery save' or trigger a checkpoint command."
   echo ""
@@ -69,19 +64,6 @@ if [ "$INTERACTIVE" = true ]; then
     AUTO_MODE="manual"
   else
     AUTO_MODE="auto"
-  fi
-
-  if [ "$AUTO_MODE" = "auto" ]; then
-    echo ""
-    echo "Would you also like periodic time-based checkpoints (e.g. every 5 minutes)"
-    echo "while you are actively building?"
-    read -p "Enable periodic background snapshots? [y/N] (default: N): " periodic_choice
-    if [[ "$periodic_choice" =~ ^[Yy] ]]; then
-      PERIODIC_ENABLED=true
-      read -p "Snapshot interval in minutes (default: 5): " interval_mins
-      interval_mins="${interval_mins:-5}"
-      PERIODIC_INTERVAL=$(( interval_mins * 60 ))
-    fi
   fi
 
   echo ""
@@ -104,30 +86,38 @@ if [ "$INTERACTIVE" = true ]; then
   esac
 fi
 
-# 3. Write Global Configuration
-cat > "${GLOBAL_CONFIG_DIR}/config.json" <<EOF
+# Keep the CLI and its imports together, independent of the source checkout.
+TOOL_DEST="${HOME}/.local/share/recovery-tool"
+mkdir -p "${BIN_DEST}" "${TOOL_DEST}/bin" "${TOOL_DEST}/core" "${GLOBAL_CONFIG_DIR}"
+cp "${SCRIPT_DIR}/bin/recovery" "${TOOL_DEST}/bin/recovery"
+cp "${SCRIPT_DIR}"/core/*.py "${TOOL_DEST}/core/"
+chmod +x "${TOOL_DEST}/bin/recovery"
+# A launcher avoids relying on Python's treatment of symlinked script paths.
 {
-  "version": "1.0.0",
-  "mode": "${AUTO_MODE}",
-  "auto_before_edits": $( [ "$AUTO_MODE" = "auto" ] && echo true || echo false ),
-  "periodic_enabled": ${PERIODIC_ENABLED},
-  "periodic_interval_seconds": ${PERIODIC_INTERVAL},
-  "max_checkpoints": 50,
-  "ignored_patterns": [
-    ".git",
-    ".recovery",
-    "node_modules",
-    "__pycache__",
-    ".DS_Store",
-    ".venv",
-    "venv",
-    "dist",
-    "build",
-    ".next",
-    ".turbo"
-  ]
-}
-EOF
+  echo '#!/usr/bin/env bash'
+  printf 'exec %q "$@"\n' "${TOOL_DEST}/bin/recovery"
+} > "${BIN_DEST}/recovery"
+chmod +x "${BIN_DEST}/recovery"
+if [[ ":$PATH:" != *":${BIN_DEST}:"* ]]; then
+  echo 'Add ~/.local/bin to your shell PATH to run recovery by name.'
+fi
+
+# Preserve custom settings and use the same defaults as the CLI.
+python3 - "${SCRIPT_DIR}" "${GLOBAL_CONFIG_DIR}/config.json" "${AUTO_MODE}" <<'PYCONFIG'
+import json
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from core.config import DEFAULT_CONFIG
+path = Path(sys.argv[2])
+config = dict(DEFAULT_CONFIG)
+if path.exists():
+    config.update(json.loads(path.read_text()))
+config.update(mode=sys.argv[3], auto_before_edits=sys.argv[3] == "auto")
+temporary = path.with_suffix(".json.tmp")
+temporary.write_text(json.dumps(config, indent=2) + "\n")
+temporary.replace(path)
+PYCONFIG
 
 # Helper for uppercase
 to_upper() {
@@ -171,7 +161,27 @@ if [[ "$TARGET_AI" == "all" || "$TARGET_AI" == "codex" ]]; then
   CODEX_DIR="${HOME}/.codex"
   CODEX_SKILLS_DIR="${CODEX_DIR}/skills/recovery"
   mkdir -p "${CODEX_SKILLS_DIR}"
-  cp "${SCRIPT_DIR}/plugins/codex/AGENTS.md" "${CODEX_DIR}/AGENTS.md" 2>/dev/null || true
+  # Preserve user instructions and replace only our managed section on reinstall.
+  python3 - "${SCRIPT_DIR}/plugins/codex/AGENTS.md" "${CODEX_DIR}/AGENTS.md" <<'PYAGENTS'
+import sys
+from pathlib import Path
+source, destination = map(Path, sys.argv[1:])
+start = "<!-- recovery-tool:start -->"
+end = "<!-- recovery-tool:end -->"
+existing = destination.read_text() if destination.exists() else ""
+block = start + "\n" + source.read_text().rstrip() + "\n" + end
+if start in existing or end in existing:
+    if existing.count(start) != 1 or existing.count(end) != 1 or existing.index(end) < existing.index(start):
+        raise SystemExit("Invalid Recovery Tool markers in AGENTS.md. Existing instructions preserved.")
+    first = existing.index(start)
+    last = existing.index(end) + len(end)
+    updated = existing[:first] + block + existing[last:]
+else:
+    updated = existing + ("\n\n" if existing else "") + block + "\n"
+temporary = destination.with_suffix(".md.tmp")
+temporary.write_text(updated)
+temporary.replace(destination)
+PYAGENTS
   cp "${SCRIPT_DIR}/plugins/codex/skills/recovery/SKILL.md" "${CODEX_SKILLS_DIR}/SKILL.md"
   echo "✓ Registered plugin for OpenAI Codex / Codex CLI: ${CODEX_SKILLS_DIR}"
 fi
@@ -192,7 +202,10 @@ echo "🎉 Recovery Tool Successfully Installed!"
 echo "=================================================================="
 echo "Executable: ${BIN_DEST}/recovery"
 echo "Mode:       ${MODE_UPPER}"
-echo "Periodic:   ${PERIODIC_ENABLED} (Interval: ${PERIODIC_INTERVAL}s)"
+echo "Automatic saves depend on assistant integration. Periodic scheduling is unavailable."
+if [[ "$TARGET_AI" == "all" || "$TARGET_AI" == "claude" ]]; then
+  echo "Start a new Claude Code session to load /checkpoint, /rollback, and the recovery skill."
+fi
 echo ""
 echo "Quick Commands:"
 echo "  recovery save \"Working baseline\"    -> Save a manual checkpoint"
