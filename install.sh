@@ -237,7 +237,7 @@ echo "🎉 Recovery Tool Successfully Installed!"
 echo "=================================================================="
 echo "Executable: ${BIN_DEST}/recovery"
 echo "Mode:       ${MODE_UPPER}"
-echo "Automatic saves depend on assistant integration. Periodic scheduling is unavailable."
+echo "Periodic snapshots are available with recovery watch in a project terminal."
 if [[ "$TARGET_AI" == "all" || "$TARGET_AI" == "claude" ]]; then
   echo "Start a new Claude Code session to load /checkpoint, /rollback, and the recovery skill."
 fi
