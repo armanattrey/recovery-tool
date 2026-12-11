@@ -63,11 +63,16 @@ class CliTests(unittest.TestCase):
         )
         self.addCleanup(lambda: process.poll() is None and process.terminate())
         self.assertIn("Periodic snapshots every 30s", process.stdout.readline())
-        process.terminate()
-        process.wait(timeout=5)
-        process.stdout.close()
-        process.stderr.close()
-        self.assertEqual(process.returncode, -15)
+        process.send_signal(2)
+        output, error = process.communicate(timeout=5)
+        self.assertEqual(process.returncode, 0, output + error)
+        self.assertIn("Periodic snapshots stopped", output)
+        self.assertEqual(error, "")
+
+    def test_watcher_rejects_zero_interval(self):
+        result = self.run_cli("watch", "--interval", "0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("at least 30 seconds", result.stderr)
 
     def test_watcher_requires_enabled_periodic_setting(self):
         result = self.run_cli("watch")
